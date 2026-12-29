@@ -5,24 +5,29 @@
     <EditTextPreference
         android:key="endpoint_url"
         android:title="@string/pref_endpoint_title"
+        app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
 
     <EditTextPreference
         android:key="target_name"
         android:title="@string/pref_target_title"
+        app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
 
     <Preference
         android:key="copy_public_key"
-        android:title="@string/pref_copy_key_title" />
+        android:title="@string/pref_copy_key_title"
+        app:iconSpaceReserved="false" />
 
     <Preference
         android:key="share_public_key"
         android:summary="@string/pref_share_key_summary"
-        android:title="@string/pref_share_key_title" />
+        android:title="@string/pref_share_key_title"
+        app:iconSpaceReserved="false" />
 
     <Preference
         android:key="regenerate_key"
         android:summary="@string/pref_regen_key_summary"
-        android:title="@string/pref_regen_key_title" />
+        android:title="@string/pref_regen_key_title"
+        app:iconSpaceReserved="false" />
 </PreferenceScreen>
