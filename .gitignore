@@ -1,6 +1,7 @@
 # Daemon
 daemon/target/
 config.toml
+compose.yml
 
 # Android / Gradle
 android/.gradle/
