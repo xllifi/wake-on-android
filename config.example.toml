@@ -1,4 +1,9 @@
 bind = "0.0.0.0:8080"
+# Restrict HTTP to the Docker bridge interface so it is not exposed on the macvlan LAN interface
+bind_interface = "eth0"
+# Static IP of the macvlan interface so WoL UDP broadcasts exit on the physical LAN
+wol_bind = "192.168.1.250"
+
 challenge_ttl_secs = 30
 max_pending_challenges = 1024
 

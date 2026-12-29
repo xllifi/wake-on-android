@@ -3,8 +3,26 @@ services:
     build:
       context: ./daemon
     restart: unless-stopped
-    network_mode: host
     volumes:
       - ./config.toml:/etc/wol-daemon/config.toml:ro
     environment:
       - RUST_LOG=info
+    networks:
+      proxy:
+        priority: 1000
+      lan_wol:
+        priority: 100
+        ipv4_address: 192.168.1.250 # Static IP outside your router's DHCP range (match wol_bind in config.toml)
+
+networks:
+  proxy:
+    external: true
+    name: your_proxy_network # Existing Docker network used by your reverse proxy
+  lan_wol:
+    driver: macvlan
+    driver_opts:
+      parent: eth0 # Host physical LAN interface (check with `ip link`)
+    ipam:
+      config:
+        - subnet: 192.168.1.0/24
+          gateway: 192.168.1.1

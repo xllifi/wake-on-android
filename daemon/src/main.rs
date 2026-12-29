@@ -3,6 +3,8 @@ mod config;
 mod wol;
 
 use std::env;
+use std::io;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,6 +14,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
 
@@ -132,7 +135,7 @@ async fn wake(
         ));
     };
 
-    if let Err(err) = wol::send_magic_packet(target.mac, target.dest) {
+    if let Err(err) = wol::send_magic_packet(target.mac, target.dest, state.config.wol_bind) {
         error!(target = %req.target, dest = %target.dest, "failed to send magic packet: {err}");
         return Err((
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -147,6 +150,28 @@ async fn wake(
         status: "sent",
         target: req.target,
     }))
+}
+
+fn bind_listener(bind: SocketAddr, bind_interface: Option<&str>) -> io::Result<TcpListener> {
+    let domain = if bind.is_ipv4() {
+        Domain::IPV4
+    } else {
+        Domain::IPV6
+    };
+    let socket = Socket::new(domain, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_reuse_address(true)?;
+    #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+    if let Some(iface) = bind_interface {
+        socket.bind_device(Some(iface.as_bytes()))?;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "fuchsia", target_os = "linux")))]
+    if bind_interface.is_some() {
+        warn!("bind_interface is only supported on Linux");
+    }
+    socket.bind(&bind.into())?;
+    socket.listen(1024)?;
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket.into())
 }
 
 async fn shutdown_signal() {
@@ -195,9 +220,12 @@ async fn main() {
     }
 
     let bind = config.bind;
+    let bind_interface = config.bind_interface.clone();
     let target_names: Vec<&str> = config.targets.keys().map(String::as_str).collect();
     info!(
         bind = %bind,
+        bind_interface = ?bind_interface,
+        wol_bind = ?config.wol_bind,
         keys = config.authorized_keys.len(),
         targets = ?target_names,
         "starting wol-daemon"
@@ -217,7 +245,7 @@ async fn main() {
         .route("/wake", post(wake))
         .with_state(state);
 
-    let listener = match TcpListener::bind(bind).await {
+    let listener = match bind_listener(bind, bind_interface.as_deref()) {
         Ok(l) => l,
         Err(err) => {
             error!("failed to bind {bind}: {err}");

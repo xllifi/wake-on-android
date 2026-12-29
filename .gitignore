@@ -2,6 +2,8 @@
 daemon/target/
 config.toml
 compose.yml
+docker-compose.yml
+compose.yml
 
 # Android / Gradle
 android/.gradle/

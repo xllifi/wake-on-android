@@ -13,6 +13,10 @@ use serde::Deserialize;
 struct RawConfig {
     #[serde(default = "default_bind")]
     bind: String,
+    #[serde(default)]
+    bind_interface: Option<String>,
+    #[serde(default)]
+    wol_bind: Option<String>,
     #[serde(default = "default_challenge_ttl_secs")]
     challenge_ttl_secs: u64,
     #[serde(default = "default_max_pending_challenges")]
@@ -61,6 +65,8 @@ pub struct Target {
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub bind: SocketAddr,
+    pub bind_interface: Option<String>,
+    pub wol_bind: Option<IpAddr>,
     pub challenge_ttl_secs: u64,
     pub max_pending_challenges: usize,
     pub authorized_keys: Vec<VerifyingKey>,
@@ -78,6 +84,20 @@ impl AppConfig {
             .bind
             .parse()
             .map_err(|e| format!("invalid bind address '{}': {e}", raw.bind))?;
+
+        let bind_interface = raw
+            .bind_interface
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        let wol_bind = match raw.wol_bind.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(ip_str) => Some(
+                ip_str
+                    .parse::<IpAddr>()
+                    .map_err(|e| format!("invalid wol_bind IP '{ip_str}': {e}"))?,
+            ),
+            None => None,
+        };
 
         let mut authorized_keys = Vec::with_capacity(raw.authorized_keys.len());
         for (idx, key_str) in raw.authorized_keys.iter().enumerate() {
@@ -105,6 +125,8 @@ impl AppConfig {
 
         Ok(Self {
             bind,
+            bind_interface,
+            wol_bind,
             challenge_ttl_secs: raw.challenge_ttl_secs.max(1),
             max_pending_challenges: raw.max_pending_challenges.max(1),
             authorized_keys,
