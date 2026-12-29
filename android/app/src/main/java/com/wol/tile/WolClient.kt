@@ -1,12 +1,15 @@
 package com.wol.tile
 
+import android.util.Base64
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
 
 object WolClient {
     private const val TIMEOUT_MS = 5000
+    private val rng = SecureRandom()
 
     fun wake(endpointUrl: String, target: String): Result<Unit> = runCatching {
         val base = endpointUrl.trim().trimEnd('/')
@@ -14,13 +17,15 @@ object WolClient {
             "URL must start with http:// or https://"
         }
 
-        val challengeBody = postJson("$base/challenge", "{}")
-        val challenge = JSONObject(challengeBody).getString("challenge")
+        val timestamp = System.currentTimeMillis() / 1000L
+        val nonceBytes = ByteArray(16).also { rng.nextBytes(it) }
+        val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 
-        val signature = KeyManager.signBase64("$challenge:$target".toByteArray(Charsets.UTF_8))
+        val signature = KeyManager.signBase64("$timestamp:$nonce:$target".toByteArray(Charsets.UTF_8))
         val wakePayload = JSONObject().apply {
             put("target", target)
-            put("challenge", challenge)
+            put("timestamp", timestamp)
+            put("nonce", nonce)
             put("signature", signature)
         }.toString()
 

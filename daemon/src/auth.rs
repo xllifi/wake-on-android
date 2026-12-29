@@ -1,57 +1,54 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
-use base64::engine::general_purpose::{STANDARD as BASE64_STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{DerSignature, VerifyingKey};
-use rand::RngCore;
-use rand::rngs::OsRng;
 
-pub struct ChallengeStore {
-    ttl: Duration,
-    max_pending: usize,
-    entries: Mutex<HashMap<String, Instant>>,
+pub struct NonceStore {
+    retention: Duration,
+    max_entries: usize,
+    seen: Mutex<HashMap<String, Instant>>,
 }
 
-impl ChallengeStore {
-    pub fn new(ttl: Duration, max_pending: usize) -> Self {
+impl NonceStore {
+    pub fn new(window_secs: u64, max_entries: usize) -> Self {
         Self {
-            ttl,
-            max_pending,
-            entries: Mutex::new(HashMap::new()),
+            retention: Duration::from_secs(window_secs.saturating_mul(2)),
+            max_entries,
+            seen: Mutex::new(HashMap::new()),
         }
     }
 
-    pub fn issue(&self) -> Result<String, &'static str> {
-        let mut map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+    pub fn record_if_new(&self, nonce: &str) -> Result<bool, &'static str> {
+        let mut map = self.seen.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        map.retain(|_, issued| now.saturating_duration_since(*issued) <= self.ttl);
+        map.retain(|_, seen_at| now.saturating_duration_since(*seen_at) <= self.retention);
 
-        if map.len() >= self.max_pending {
-            return Err("too many pending challenges");
+        if map.contains_key(nonce) {
+            return Ok(false);
         }
-
-        let mut bytes = [0u8; 32];
-        OsRng.fill_bytes(&mut bytes);
-        let nonce = URL_SAFE_NO_PAD.encode(bytes);
-        map.insert(nonce.clone(), now);
-        Ok(nonce)
-    }
-
-    pub fn consume(&self, nonce: &str) -> bool {
-        let mut map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        match map.remove(nonce) {
-            Some(issued) => issued.elapsed() <= self.ttl,
-            None => false,
+        if map.len() >= self.max_entries {
+            return Err("nonce cache full");
         }
+        map.insert(nonce.to_string(), now);
+        Ok(true)
     }
+}
+
+pub fn is_timestamp_valid(timestamp: u64, window_secs: u64) -> bool {
+    let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+        return false;
+    };
+    now.as_secs().abs_diff(timestamp) <= window_secs
 }
 
 pub fn verify_signature(
     keys: &[VerifyingKey],
-    challenge: &str,
+    timestamp: u64,
+    nonce: &str,
     target: &str,
     signature_b64: &str,
 ) -> bool {
@@ -65,7 +62,7 @@ pub fn verify_signature(
     let Ok(signature) = DerSignature::from_bytes(&sig_bytes) else {
         return false;
     };
-    let payload = format!("{challenge}:{target}");
+    let payload = format!("{timestamp}:{nonce}:{target}");
     keys.iter()
         .any(|key| key.verify(payload.as_bytes(), &signature).is_ok())
 }

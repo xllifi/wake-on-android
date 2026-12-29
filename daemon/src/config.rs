@@ -17,10 +17,10 @@ struct RawConfig {
     bind_interface: Option<String>,
     #[serde(default)]
     wol_bind: Option<String>,
-    #[serde(default = "default_challenge_ttl_secs")]
-    challenge_ttl_secs: u64,
-    #[serde(default = "default_max_pending_challenges")]
-    max_pending_challenges: usize,
+    #[serde(default = "default_replay_window_secs")]
+    replay_window_secs: u64,
+    #[serde(default = "default_max_tracked_nonces")]
+    max_tracked_nonces: usize,
     #[serde(default)]
     authorized_keys: Vec<String>,
     #[serde(default)]
@@ -40,12 +40,12 @@ fn default_bind() -> String {
     "0.0.0.0:8080".to_string()
 }
 
-fn default_challenge_ttl_secs() -> u64 {
-    30
+fn default_replay_window_secs() -> u64 {
+    60
 }
 
-fn default_max_pending_challenges() -> usize {
-    1024
+fn default_max_tracked_nonces() -> usize {
+    4096
 }
 
 fn default_broadcast() -> String {
@@ -67,8 +67,8 @@ pub struct AppConfig {
     pub bind: SocketAddr,
     pub bind_interface: Option<String>,
     pub wol_bind: Option<IpAddr>,
-    pub challenge_ttl_secs: u64,
-    pub max_pending_challenges: usize,
+    pub replay_window_secs: u64,
+    pub max_tracked_nonces: usize,
     pub authorized_keys: Vec<VerifyingKey>,
     pub targets: HashMap<String, Target>,
 }
@@ -127,8 +127,8 @@ impl AppConfig {
             bind,
             bind_interface,
             wol_bind,
-            challenge_ttl_secs: raw.challenge_ttl_secs.max(1),
-            max_pending_challenges: raw.max_pending_challenges.max(1),
+            replay_window_secs: raw.replay_window_secs.max(1),
+            max_tracked_nonces: raw.max_tracked_nonces.max(1),
             authorized_keys,
             targets,
         })

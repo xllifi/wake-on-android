@@ -4,8 +4,8 @@ bind_interface = "eth0"
 # Static IP of the macvlan interface so WoL UDP broadcasts exit on the physical LAN
 wol_bind = "192.168.1.250"
 
-challenge_ttl_secs = 30
-max_pending_challenges = 1024
+replay_window_secs = 60
+max_tracked_nonces = 4096
 
 authorized_keys = [
     # Paste base64 or PEM ECDSA P-256 public keys from the Android app here
@@ -13,8 +13,9 @@ authorized_keys = [
 
 [targets.pc]
 mac = "AA:BB:CC:DD:EE:FF"
-broadcast = "255.255.255.255"
+broadcast = "192.168.1.255"
 port = 9
 
 [targets.nas]
 mac = "11:22:33:44:55:66"
+broadcast = "192.168.1.255"

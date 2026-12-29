@@ -7,7 +7,6 @@ use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -18,24 +17,19 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
 
-use crate::auth::{ChallengeStore, verify_signature};
+use crate::auth::{NonceStore, is_timestamp_valid, verify_signature};
 use crate::config::AppConfig;
 
 struct AppState {
     config: AppConfig,
-    challenges: ChallengeStore,
-}
-
-#[derive(Serialize)]
-struct ChallengeResponse {
-    challenge: String,
-    expires_in: u64,
+    nonces: NonceStore,
 }
 
 #[derive(Deserialize)]
 struct WakeRequest {
     target: String,
-    challenge: String,
+    timestamp: u64,
+    nonce: String,
     signature: String,
 }
 
@@ -78,41 +72,33 @@ async fn health() -> Json<HealthResponse> {
     Json(HealthResponse { status: "ok" })
 }
 
-async fn challenge(
-    State(state): State<Arc<AppState>>,
-) -> Result<Json<ChallengeResponse>, (StatusCode, Json<ErrorResponse>)> {
-    match state.challenges.issue() {
-        Ok(challenge) => Ok(Json(ChallengeResponse {
-            challenge,
-            expires_in: state.config.challenge_ttl_secs,
-        })),
-        Err(msg) => {
-            warn!("challenge issuance rejected: {msg}");
-            Err((
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(ErrorResponse { error: msg }),
-            ))
-        }
-    }
-}
-
 async fn wake(
     State(state): State<Arc<AppState>>,
     Json(req): Json<WakeRequest>,
 ) -> Result<Json<WakeResponse>, (StatusCode, Json<ErrorResponse>)> {
-    if !state.challenges.consume(&req.challenge) {
-        warn!(target = %req.target, "rejected invalid or expired challenge");
+    if !is_timestamp_valid(req.timestamp, state.config.replay_window_secs) {
+        warn!(target = %req.target, timestamp = req.timestamp, "rejected expired timestamp");
         return Err((
             StatusCode::UNAUTHORIZED,
             Json(ErrorResponse {
-                error: "invalid or expired challenge",
+                error: "request expired",
+            }),
+        ));
+    }
+
+    if req.nonce.len() < 16 || req.nonce.len() > 128 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: "invalid nonce",
             }),
         ));
     }
 
     if !verify_signature(
         &state.config.authorized_keys,
-        &req.challenge,
+        req.timestamp,
+        &req.nonce,
         &req.target,
         &req.signature,
     ) {
@@ -123,6 +109,26 @@ async fn wake(
                 error: "invalid signature",
             }),
         ));
+    }
+
+    match state.nonces.record_if_new(&req.nonce) {
+        Ok(true) => {}
+        Ok(false) => {
+            warn!(target = %req.target, "rejected replayed nonce");
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                Json(ErrorResponse {
+                    error: "replayed request",
+                }),
+            ));
+        }
+        Err(msg) => {
+            warn!("nonce store error: {msg}");
+            return Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ErrorResponse { error: msg }),
+            ));
+        }
     }
 
     let Some(target) = state.config.targets.get(&req.target) else {
@@ -226,22 +232,19 @@ async fn main() {
         bind = %bind,
         bind_interface = ?bind_interface,
         wol_bind = ?config.wol_bind,
+        replay_window_secs = config.replay_window_secs,
         keys = config.authorized_keys.len(),
         targets = ?target_names,
         "starting wol-daemon"
     );
 
     let state = Arc::new(AppState {
-        challenges: ChallengeStore::new(
-            Duration::from_secs(config.challenge_ttl_secs),
-            config.max_pending_challenges,
-        ),
+        nonces: NonceStore::new(config.replay_window_secs, config.max_tracked_nonces),
         config,
     });
 
     let app = Router::new()
         .route("/health", get(health))
-        .route("/challenge", post(challenge))
         .route("/wake", post(wake))
         .with_state(state);
 
