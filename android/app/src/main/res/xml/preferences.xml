@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        android:key="endpoint_url"
+        android:title="@string/pref_endpoint_title"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        android:key="target_name"
+        android:title="@string/pref_target_title"
+        app:useSimpleSummaryProvider="true" />
+
+    <Preference
+        android:key="copy_public_key"
+        android:title="@string/pref_copy_key_title" />
+
+    <Preference
+        android:key="share_public_key"
+        android:summary="@string/pref_share_key_summary"
+        android:title="@string/pref_share_key_title" />
+
+    <Preference
+        android:key="regenerate_key"
+        android:summary="@string/pref_regen_key_summary"
+        android:title="@string/pref_regen_key_title" />
+</PreferenceScreen>

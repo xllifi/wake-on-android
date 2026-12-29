@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Wake on LAN</string>
+    <string name="tile_label">Wake PC</string>
+    <string name="pref_endpoint_title">Endpoint URL</string>
+    <string name="pref_target_title">Target name</string>
+    <string name="pref_copy_key_title">Copy public key</string>
+    <string name="pref_share_key_title">Share public key</string>
+    <string name="pref_share_key_summary">Send key to another app to add to config.toml</string>
+    <string name="pref_regen_key_title">Regenerate key</string>
+    <string name="pref_regen_key_summary">Replace the hardware-backed ECDSA P-256 keypair</string>
+</resources>

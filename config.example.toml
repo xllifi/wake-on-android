@@ -1,0 +1,15 @@
+bind = "0.0.0.0:8080"
+challenge_ttl_secs = 30
+max_pending_challenges = 1024
+
+authorized_keys = [
+    # Paste base64 or PEM ECDSA P-256 public keys from the Android app here
+]
+
+[targets.pc]
+mac = "AA:BB:CC:DD:EE:FF"
+broadcast = "255.255.255.255"
+port = 9
+
+[targets.nas]
+mac = "11:22:33:44:55:66"

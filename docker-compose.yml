@@ -1,0 +1,10 @@
+services:
+  wol-daemon:
+    build:
+      context: ./daemon
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./config.toml:/etc/wol-daemon/config.toml:ro
+    environment:
+      - RUST_LOG=info

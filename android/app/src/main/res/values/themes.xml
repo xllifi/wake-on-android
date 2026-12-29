@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.WolTile" parent="Theme.AppCompat.DayNight" />
+</resources>
